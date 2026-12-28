@@ -9,6 +9,7 @@ const { text, from, class: className, ...rest } = Astro.props;
 ---
 
 <button
+	type="button"
 	class={cn("copy-button", className)}
 	data-from={from}
 	data-text={text}
@@ -17,7 +18,7 @@ const { text, from, class: className, ...rest } = Astro.props;
 	<span class="idle">
 		<slot />
 	</span>
-	<span class="copied" hidden>Copied!</span>
+	<span class="copy-feedback" hidden></span>
 </button>
 
 <script is:inline>
@@ -25,21 +26,36 @@ const { text, from, class: className, ...rest } = Astro.props;
 		const thisScript = document.currentScript;
 		const button = thisScript.previousElementSibling;
 		const idleContent = button.querySelector(".idle");
-		const copiedContent = button.querySelector(".copied");
-		let timeout = -1;
-		button.addEventListener("click", () => {
-			copiedContent.removeAttribute("hidden");
-			const { text, from } = button.dataset;
-			navigator.clipboard.writeText(
-				from ? document.querySelector(from).textContent : text,
-			);
+		const feedback = button.querySelector(".copy-feedback");
+		let copying = false;
+		let timeout;
+
+		function resetFeedback() {
+			idleContent.hidden = false;
+			feedback.hidden = true;
+		}
+
+		button.addEventListener("click", async () => {
+			if (copying) return;
+			copying = true;
 			clearTimeout(timeout);
-			timeout = window.setTimeout(() => {
-				idleContent.style.display = "inline";
-				copiedContent.style.display = "none";
-			}, 1500);
-			idleContent.style.display = "none";
-			copiedContent.style.display = "inline";
+			resetFeedback();
+
+			try {
+				const { text, from } = button.dataset;
+				const value = from ? document.querySelector(from)?.textContent : text;
+				if (value == null) throw new Error("No text to copy");
+				await navigator.clipboard.writeText(value);
+				feedback.textContent = "Copied!";
+			} catch {
+				feedback.textContent = "Copy failed";
+			} finally {
+				copying = false;
+			}
+
+			idleContent.hidden = true;
+			feedback.hidden = false;
+			timeout = window.setTimeout(resetFeedback, 1500);
 		});
 	})();
 </script>
